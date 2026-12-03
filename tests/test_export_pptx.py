@@ -15,6 +15,7 @@ EXTRA = """<section id="extra">
   <h2>Table and video</h2>
   <table class="data"><tr><th>name</th><th>value</th></tr><tr><td>alpha</td><td>1.5</td></tr></table>
   <video src="{{vid}}" muted></video>
+  <p class="fragment">Overlay after a click</p>
   <aside class="notes">Extra slide notes.</aside>
 </section>
 """
@@ -38,18 +39,22 @@ def test_template_exports_text_pictures_tables_notes_and_video(tmp_path):
 
     prs = pptx.Presentation(str(out))
     slides = list(prs.slides)
-    assert len(slides) == 4
+    # one slide per click: title, oscillator before and after its two preset clicks, divider, extra before and after
+    assert len(slides) == 7
     texts = [" ".join(s.text_frame.text for s in sl.shapes if s.has_text_frame) for sl in slides]
     assert "A damped oscillator, one slider at a time" in texts[0]
-    assert "Damping sets how fast the swing dies" in texts[1]
+    assert all("Damping sets how fast the swing dies" in t for t in texts[1:4])
     pictures = [s for s in slides[1].shapes if s.shape_type == 13]  # the equation and the live figure
     assert len(pictures) >= 2
     assert "Speaker notes go here" in slides[0].notes_slide.notes_text_frame.text
     assert "Guide:" in slides[1].notes_slide.notes_text_frame.text
-    table = next(s for s in slides[3].shapes if s.has_table).table
+    table = next(s for s in slides[6].shapes if s.has_table).table
     assert table.cell(1, 0).text == "alpha" and table.cell(1, 1).text == "1.5"
-    assert any(s.shape_type == 16 for s in slides[3].shapes)  # MSO_SHAPE_TYPE.MEDIA
-    assert "Extra slide notes." in slides[3].notes_slide.notes_text_frame.text
+    assert any(s.shape_type == 16 for s in slides[6].shapes)  # MSO_SHAPE_TYPE.MEDIA
+    assert "Extra slide notes." in slides[6].notes_slide.notes_text_frame.text
+    assert "Overlay after a click" not in texts[5] and "Overlay after a click" in texts[6]
+    final = pptx.Presentation(str(export(deck, tmp_path / "final.pptx", final_only=True)))
+    assert len(final.slides) == 4
     fonts = {r.font.name for sl in slides for sh in sl.shapes if sh.has_text_frame
              for p in sh.text_frame.paragraphs for r in p.runs}
     assert fonts <= {"Arial", "Consolas"}  # Office cloud fonts, so PowerPoint for the web draws them too

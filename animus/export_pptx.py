@@ -1,9 +1,12 @@
 """
-Convert a built deck to PowerPoint, one .pptx slide per deck slide, laid out as the browser draws it.
+Convert a built deck to PowerPoint, laid out as the browser draws it.
 
-    python -m animus.export_pptx dist/deck.html dist/deck.pptx [--scheme light|dark] [--scale 2]
+    python -m animus.export_pptx dist/deck.html dist/deck.pptx [--scheme light|dark] [--scale 2] [--final-only]
 
-Each slide is opened headless at 1280x720 with every fragment shown, then rebuilt from what is on screen:
+Each slide is opened headless at 1280x720 and rebuilt from what is on screen, once before its first click and again
+after each click (fragments, overlays, presets), so a click becomes the next .pptx slide. Plain slides show the same
+in desktop PowerPoint, PowerPoint for the web and LibreOffice, with no animation to set up. --final-only gives one
+.pptx slide per deck slide, at its last click. Each slide becomes:
 
 - text (headings, paragraphs, list items, captions, labels) as editable text boxes, with their fonts, sizes, colours
   and bold or italic runs;
@@ -14,9 +17,8 @@ Each slide is opened headless at 1280x720 with every fragment shown, then rebuil
 - the slide's background image or colour;
 - the speaker notes (`aside.notes`), followed by the slide's guide text.
 
-Needs Playwright with Chromium, and python-pptx. Click-driven states (presets, highlights) export at their last
-step. Fonts are mapped to Office cloud fonts (OFFICE_FONTS), which PowerPoint for the web, desktop PowerPoint and
-LibreOffice (as the metric-compatible Liberation fonts) all draw at the same width; --keep-fonts keeps the CSS names.
+Needs Playwright with Chromium, python-pptx and ffmpeg. Fonts are mapped to Office cloud fonts (OFFICE_FONTS), which
+PowerPoint for the web, desktop PowerPoint and LibreOffice (as the metric-compatible Liberation fonts) all draw at the same width; --keep-fonts keeps the CSS names.
 """
 import argparse
 import base64
@@ -244,7 +246,34 @@ def add_table(slide, tb):
     tbl.horz_banding = False
 
 
-def export(deck: Path, out: Path, scheme: str = "light", scale: float = 2.0, keep_fonts: bool = False) -> Path:
+def add_slide(prs, blank, pg, deck: Path, label: str):
+    """A .pptx slide rebuilt from what the page shows now."""
+    info = pg.evaluate(EXTRACT)
+    slide = prs.slides.add_slide(blank)
+    bg = slide.background.fill
+    bg.solid(); bg.fore_color.rgb = rgb(info["bgColor"])[0]
+    if info["bgImage"]:
+        slide.shapes.add_picture(io.BytesIO(blob(info["bgImage"], deck)), 0, 0, prs.slide_width, prs.slide_height)
+    for r in info["rects"]:
+        add_rect(slide, r)
+    for r in info["rasters"]:
+        png = pg.locator(f'[data-xp="{r["i"]}"]').first.screenshot(animations="disabled")
+        at(slide.shapes.add_picture, r, io.BytesIO(png))
+    for v in info["videos"]:
+        movie = blob(v["src"], deck)
+        at(slide.shapes.add_movie, v, io.BytesIO(movie), poster_frame_image=poster(movie), mime_type="video/mp4")
+    for t in info["tables"]:
+        add_table(slide, t)
+    for t in info["texts"]:
+        add_text(slide, t)
+    if info["notes"]:
+        slide.notes_slide.notes_text_frame.text = info["notes"]
+    print(f"{label} {info['id'] or '-':<22} text {len(info['texts']):3d}  pictures {len(info['rasters']):2d}  "
+          f"videos {len(info['videos'])}  tables {len(info['tables'])}")
+
+
+def export(deck: Path, out: Path, scheme: str = "light", scale: float = 2.0, keep_fonts: bool = False,
+           final_only: bool = False) -> Path:
     from playwright.sync_api import sync_playwright
     deck, out = Path(deck).resolve(), Path(out)
     FONTS.clear()
@@ -261,30 +290,16 @@ def export(deck: Path, out: Path, scheme: str = "light", scale: float = 2.0, kee
         for i in range(pg.evaluate("deck.getTotalSlides()")):
             pg.evaluate(f"deck.slide({i}, 0, -1)")
             pg.wait_for_timeout(700)
-            step_fragments(pg, 150)
-            pg.wait_for_timeout(500)
-            info = pg.evaluate(EXTRACT)
-            slide = prs.slides.add_slide(blank)
-            bg = slide.background.fill
-            bg.solid(); bg.fore_color.rgb = rgb(info["bgColor"])[0]
-            if info["bgImage"]:
-                slide.shapes.add_picture(io.BytesIO(blob(info["bgImage"], deck)), 0, 0, prs.slide_width, prs.slide_height)
-            for r in info["rects"]:
-                add_rect(slide, r)
-            for r in info["rasters"]:
-                png = pg.locator(f'[data-xp="{r["i"]}"]').first.screenshot(animations="disabled")
-                at(slide.shapes.add_picture, r, io.BytesIO(png))
-            for v in info["videos"]:
-                movie = blob(v["src"], deck)
-                at(slide.shapes.add_movie, v, io.BytesIO(movie), poster_frame_image=poster(movie), mime_type="video/mp4")
-            for t in info["tables"]:
-                add_table(slide, t)
-            for t in info["texts"]:
-                add_text(slide, t)
-            if info["notes"]:
-                slide.notes_slide.notes_text_frame.text = info["notes"]
-            print(f"{i:2d} {info['id'] or '-':<22} text {len(info['texts']):3d}  pictures {len(info['rasters']):2d}  "
-                  f"videos {len(info['videos'])}  tables {len(info['tables'])}")
+            if final_only:
+                step_fragments(pg, 150)
+                pg.wait_for_timeout(500)
+            step = 0
+            while True:  # one .pptx slide per click: before the first, then after each
+                add_slide(prs, blank, pg, deck, f"{i:2d}.{step}")
+                if final_only or not pg.evaluate("deck.nextFragment()"):
+                    break
+                step += 1
+                pg.wait_for_timeout(500)
         b.close()
     out.parent.mkdir(parents=True, exist_ok=True)
     prs.save(out)
@@ -299,5 +314,6 @@ if __name__ == "__main__":
     ap.add_argument("--scheme", default="light", choices=["light", "dark"])
     ap.add_argument("--scale", type=float, default=2.0, help="pixel density of the pictures")
     ap.add_argument("--keep-fonts", action="store_true", help="keep the deck's web font names instead of Office fonts")
+    ap.add_argument("--final-only", action="store_true", help="one .pptx slide per deck slide, at its last click")
     a = ap.parse_args()
-    export(a.deck, a.out, a.scheme, a.scale, a.keep_fonts)
+    export(a.deck, a.out, a.scheme, a.scale, a.keep_fonts, a.final_only)
