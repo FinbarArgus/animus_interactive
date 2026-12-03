@@ -14,7 +14,9 @@ description: Start or extend an interactive slide deck (reveal.js + MathJax + li
    the slides in `src/deck.html`, figures in `src/*.js` with `fig(...)`, and deck styles in `src/style.css`.
 5. Build with `--check`, then run `check_deck` (light and dark), `slider_check` and `tip_check`; look at the
    screenshots (`tile.py` puts four on one image) before showing Finbar.
-6. For a claude.ai page, build with `--artifact` and publish that file; republish the same path to update it.
+6. For PowerPoint, convert the build: `python -m animus.export_pptx dist/deck.html dist/deck.pptx`; never rewrite slides
+   by hand in another format.
+7. For a claude.ai page, build with `--artifact` and publish that file; republish the same path to update it.
 
 Keep figures and talk-specific helpers in the deck. Move a helper into `animus/core.js` only when a second deck needs
 it, and check the talk still renders the same (frozen screenshots, `compare_shots.py`).

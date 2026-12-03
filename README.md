@@ -14,6 +14,7 @@ first talk.
 | `animus/build.py` | `build(...)`: inlines reveal.js 5.1.0 (+ notes plugin), MathJax 3.2.2 (SVG), fonts, styles, the deck's JSON data and scripts into one HTML file; `artifact=True` for a claude.ai page; `check=True` fails on a script syntax error or the deck's own check hook |
 | `animus/core.js` | the runtime: SVG helpers (`el`, `lin`, `logs`, `axes`, `path`, `fmt`, ...), the figure registry `fig()`, click presets, linked equation terms and hover tips, `data-num` numbers from the data, speaker-view sync, `boot()` |
 | `animus/style.css` | base styles: 1280x720 canvas, light/dark tokens, type, layouts, controls, plots, tables, terms and tips |
+| `animus/export_pptx.py` | a built deck to PowerPoint: editable text boxes, native tables, pictures of figures and equations, embedded videos, speaker notes |
 | `animus/checks/` | headless checks (Playwright + Chromium): `check_deck.py`, `slider_check.py`, `tip_check.py`, `compare_shots.py`, `tile.py` |
 | `template/` | a three-slide example deck (title, an equation + slider figure with tips and presets, a divider) and its `build_deck.py` |
 | `SKILL.md` | a Claude skill: start a deck from the template |
@@ -26,6 +27,8 @@ first talk.
     $PW -m animus.checks.check_deck template/dist/deck.html --out shots       # console errors, overflow, screenshots
     $PW -m animus.checks.slider_check template/dist/deck.html                 # every slider moves its figure
     $PW -m animus.checks.tip_check template/dist/deck.html oscillator         # every tip on a slide shows
+
+    python -m animus.export_pptx template/dist/deck.html template/dist/deck.pptx   # the same deck as a .pptx
 
 Run the checks from the repo root (or with it on `PYTHONPATH`). In a deck's repo, add this repo as a git submodule
 and call `animus.build.build` from a short build script, as `template/build_deck.py` does.
@@ -58,3 +61,16 @@ pixels by under 10/255 between runs of the same build.
 ## Licence
 
 Apache-2.0: see `LICENSE`.
+
+## PowerPoint
+
+`python -m animus.export_pptx <deck.html> <deck.pptx>` makes a .pptx from a built deck (not the `--artifact` build),
+so a deck is written once, in HTML. It opens each slide headless with every click shown and rebuilds it from the
+page: text as editable text boxes in the deck's fonts, tables as PowerPoint tables, coloured panels as rectangles,
+figures, equations and images as pictures, videos as embedded movies (posters from ffmpeg), and the speaker notes
+followed by the slide's guide. Needs Playwright with Chromium, python-pptx and ffmpeg.
+
+- Click states (presets, highlights, overlays) export at their last step, and sliders at their starting value.
+- Install the deck's fonts (Space Grotesk, Public Sans, JetBrains Mono, all free from Google Fonts) where the .pptx is
+  shown; without them PowerPoint substitutes fonts and text runs wider.
+- LibreOffice draws its own preview for embedded videos; PowerPoint shows the poster.
