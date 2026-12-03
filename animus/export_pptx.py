@@ -15,7 +15,8 @@ Each slide is opened headless at 1280x720 with every fragment shown, then rebuil
 - the speaker notes (`aside.notes`), followed by the slide's guide text.
 
 Needs Playwright with Chromium, and python-pptx. Click-driven states (presets, highlights) export at their last
-step. Fonts keep their CSS names; PowerPoint substitutes a font the computer does not have.
+step. Fonts are mapped to Office cloud fonts (OFFICE_FONTS), which PowerPoint for the web, desktop PowerPoint and
+LibreOffice (as the metric-compatible Liberation fonts) all draw at the same width; --keep-fonts keeps the CSS names.
 """
 import argparse
 import base64
@@ -36,6 +37,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "checks"))
 from common import step_fragments  # noqa: E402
 
 PX = 9525  # EMU per CSS pixel: a 1280x720 canvas is a 13.333 x 7.5 inch slide
+# The deck's web fonts, mapped to fonts every PowerPoint has, including PowerPoint for the web, which cannot use a font
+# installed on the computer. Arial and Liberation Sans share metrics, so a LibreOffice render previews the layout.
+OFFICE_FONTS = {"Space Grotesk": "Arial", "Public Sans": "Arial", "JetBrains Mono": "Consolas"}
 ALIGN = {"left": PP_ALIGN.LEFT, "start": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT,
          "end": PP_ALIGN.RIGHT, "justify": PP_ALIGN.JUSTIFY}
 
@@ -125,8 +129,12 @@ def rgb(css: str):
     return RGBColor(*(int(round(c)) for c in v[:3])), (v[3] if len(v) > 3 else 1.0)
 
 
+FONTS = dict(OFFICE_FONTS)
+
+
 def family(css: str) -> str:
-    return css.split(",")[0].strip().strip("\"'")
+    name = css.split(",")[0].strip().strip("\"'")
+    return FONTS.get(name, name)
 
 
 def blob(src: str, deck: Path) -> bytes:
@@ -236,9 +244,11 @@ def add_table(slide, tb):
     tbl.horz_banding = False
 
 
-def export(deck: Path, out: Path, scheme: str = "light", scale: float = 2.0) -> Path:
+def export(deck: Path, out: Path, scheme: str = "light", scale: float = 2.0, keep_fonts: bool = False) -> Path:
     from playwright.sync_api import sync_playwright
     deck, out = Path(deck).resolve(), Path(out)
+    FONTS.clear()
+    FONTS.update({} if keep_fonts else OFFICE_FONTS)
     prs = Presentation()
     prs.slide_width, prs.slide_height = Emu(1280 * PX), Emu(720 * PX)
     blank = prs.slide_layouts[6]
@@ -288,5 +298,6 @@ if __name__ == "__main__":
     ap.add_argument("out", type=Path)
     ap.add_argument("--scheme", default="light", choices=["light", "dark"])
     ap.add_argument("--scale", type=float, default=2.0, help="pixel density of the pictures")
+    ap.add_argument("--keep-fonts", action="store_true", help="keep the deck's web font names instead of Office fonts")
     a = ap.parse_args()
-    export(a.deck, a.out, a.scheme, a.scale)
+    export(a.deck, a.out, a.scheme, a.scale, a.keep_fonts)

@@ -71,6 +71,8 @@ figures, equations and images as pictures, videos as embedded movies (posters fr
 followed by the slide's guide. Needs Playwright with Chromium, python-pptx and ffmpeg.
 
 - Click states (presets, highlights, overlays) export at their last step, and sliders at their starting value.
-- Install the deck's fonts (Space Grotesk, Public Sans, JetBrains Mono, all free from Google Fonts) where the .pptx is
-  shown; without them PowerPoint substitutes fonts and text runs wider.
+- Text uses Office cloud fonts (Arial for Space Grotesk and Public Sans, Consolas for JetBrains Mono), so PowerPoint
+  for the web, which can't use fonts installed on the computer, draws it as desktop PowerPoint does. `--keep-fonts`
+  keeps the web font names for a computer that has them. A LibreOffice render previews the layout: its Liberation
+  Sans has Arial's metrics.
 - LibreOffice draws its own preview for embedded videos; PowerPoint shows the poster.
