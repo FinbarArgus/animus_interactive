@@ -65,9 +65,9 @@ Apache-2.0: see `LICENSE`.
 ## PowerPoint
 
 `python -m animus.export_pptx <deck.html> <deck.pptx>` makes a .pptx from a built deck (not the `--artifact` build),
-so a deck is written once, in HTML. It opens each slide headless, at each click, and rebuilds it from the page: text as editable text boxes in the deck's fonts, tables as PowerPoint tables, coloured panels as rectangles,
-figures, equations and images as pictures, videos as embedded movies (posters from ffmpeg), and the speaker notes
-followed by the slide's guide. Needs Playwright with Chromium, python-pptx and ffmpeg.
+so a deck is written once, in HTML. It opens each slide headless, at each click, and rebuilds it from the page: text
+as editable text boxes, tables as PowerPoint tables, coloured panels as rectangles, figures, equations and images as
+pictures, videos as embedded movies (posters from ffmpeg), and the speaker notes followed by the slide's guide. Needs Playwright with Chromium, python-pptx and ffmpeg.
 
 - Each click (fragment, overlay, preset) becomes the next .pptx slide, so a build plays by advancing slides in any
   PowerPoint, including PowerPoint for the web; `--final-only` keeps one slide per deck slide, at its last click.
