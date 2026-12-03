@@ -15,7 +15,7 @@ EXTRA = """<section id="extra">
   <h2>Table and video</h2>
   <table class="data"><tr><th>name</th><th>value</th></tr><tr><td>alpha</td><td>1.5</td></tr></table>
   <video src="{{vid}}" muted></video>
-  <p class="fragment">Overlay after a click</p>
+  <p class="fragment" style="position: absolute; left: 0; top: 0; background: #fff">Overlay after a click</p>
   <aside class="notes">Extra slide notes.</aside>
 </section>
 """
@@ -53,6 +53,10 @@ def test_template_exports_text_pictures_tables_notes_and_video(tmp_path):
     assert any(s.shape_type == 16 for s in slides[6].shapes)  # MSO_SHAPE_TYPE.MEDIA
     assert "Extra slide notes." in slides[6].notes_slide.notes_text_frame.text
     assert "Overlay after a click" not in texts[5] and "Overlay after a click" in texts[6]
+    shapes = list(slides[6].shapes)
+    heading = next(k for k, sh in enumerate(shapes) if sh.has_text_frame and sh.text_frame.text == "Table and video")
+    panel = next(k for k, sh in enumerate(shapes) if sh.shape_type == 1 and sh.left == 0 and sh.top == 0)
+    assert panel > heading  # the overlay's panel is drawn over the heading under it, as in the browser
     final = pptx.Presentation(str(export(deck, tmp_path / "final.pptx", final_only=True)))
     assert len(final.slides) == 4
     fonts = {r.font.name for sl in slides for sh in sl.shapes if sh.has_text_frame

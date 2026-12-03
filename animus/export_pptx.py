@@ -62,25 +62,29 @@ EXTRACT = r"""() => {
   const bimg = bgc ? cs(bgc).backgroundImage : "none";
   out.bgImage = bimg && bimg.startsWith("url(") ? bimg.slice(4, -1).replace(/^"|"$/g, "") : null;
   out.bgColor = cs(s).backgroundColor !== "rgba(0, 0, 0, 0)" ? cs(s).backgroundColor : cs(document.querySelector(".reveal-viewport") || document.body).backgroundColor;
+  // Paint order: positioned elements (an overlay, a pinned label) after the normal flow, then document order.
+  const all = [...s.querySelectorAll("*")], idx = new Map(all.map((e, k) => [e, k]));
+  const z = (e) => { let lift = 0; for (let a = e; a && a !== s; a = a.parentElement) if (cs(a).position === "absolute" || cs(a).position === "fixed") lift = 1;
+    return lift * 1e6 + idx.get(e); };
   let n = 0;
-  for (const e of s.querySelectorAll("*")) {
+  for (const e of all) {
     if (skipped(e) || !shown(e)) continue;
     const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
     const c = cs(e);
-    if (e.matches("video")) { out.videos.push({ ...box(q), src: e.currentSrc || e.src, i: n }); e.dataset.xp = n++; continue; }
-    if (e.matches(RASTER) && !e.parentElement.closest(RASTER)) { out.rasters.push({ ...box(q), i: n }); e.dataset.xp = n++; continue; }
+    if (e.matches("video")) { out.videos.push({ ...box(q), src: e.currentSrc || e.src, i: n, z: z(e) }); e.dataset.xp = n++; continue; }
+    if (e.matches(RASTER) && !e.parentElement.closest(RASTER)) { out.rasters.push({ ...box(q), i: n, z: z(e) }); e.dataset.xp = n++; continue; }
     if (e.closest(RASTER)) continue;
     if (e.matches("table")) {
-      out.tables.push({ ...box(q), rows: [...e.rows].map((r) => [...r.cells].map((td) => {
+      out.tables.push({ ...box(q), z: z(e), rows: [...e.rows].map((r) => [...r.cells].map((td) => {
         const t = cs(td); return { text: td.innerText.trim(), w: td.getBoundingClientRect().width / sc, h: td.getBoundingClientRect().height / sc,
           bold: +t.fontWeight >= 600, size: parseFloat(t.fontSize), color: t.color, font: t.fontFamily, fill: t.backgroundColor !== "rgba(0, 0, 0, 0)" ? t.backgroundColor : cs(r).backgroundColor }; })) });
       continue;
     }
     if (e.closest("table")) continue;
     if (c.backgroundColor !== "rgba(0, 0, 0, 0)" && !c.backgroundColor.endsWith(", 0)"))
-      out.rects.push({ ...box(q), fill: c.backgroundColor, radius: parseFloat(c.borderTopLeftRadius) || 0 });
+      out.rects.push({ ...box(q), fill: c.backgroundColor, radius: parseFloat(c.borderTopLeftRadius) || 0, z: z(e) });
     if (parseFloat(c.borderLeftWidth) >= 3 && c.borderLeftStyle !== "none")
-      out.rects.push({ x: box(q).x, y: box(q).y, w: parseFloat(c.borderLeftWidth), h: box(q).h, fill: c.borderLeftColor, radius: 0 });
+      out.rects.push({ x: box(q).x, y: box(q).y, w: parseFloat(c.borderLeftWidth), h: box(q).h, fill: c.borderLeftColor, radius: 0, z: z(e) + 0.5 });
   }
   // text blocks: the nearest non-inline ancestor of every visible text node
   const blockOf = (node) => { for (let a = node.parentElement; a; a = a.parentElement) if (!cs(a).display.startsWith("inline")) return a; };
@@ -110,7 +114,7 @@ EXTRACT = r"""() => {
     }
     const q = b.getBoundingClientRect(), pl = parseFloat(c.paddingLeft) + parseFloat(c.borderLeftWidth || 0), pr = parseFloat(c.paddingRight);
     const rot = c.writingMode.startsWith("vertical") || /matrix\(0, -1|rotate\(-90/.test(c.transform);
-    out.texts.push({ x: (q.left + pl - R.left) / sc, y: (tb - R.top) / sc, w: Math.max(8, (q.width - pl - pr) / sc), h: (bb - tb) / sc,
+    out.texts.push({ z: z(b), x: (q.left + pl - R.left) / sc, y: (tb - R.top) / sc, w: Math.max(8, (q.width - pl - pr) / sc), h: (bb - tb) / sc,
                      align: c.textAlign, lh: parseFloat(c.lineHeight) / parseFloat(c.fontSize) || 1.2, runs, rot, lines: tops.size });
   }
   const notes = s.querySelector("aside.notes"), guide = s.querySelector(".guide");
@@ -254,18 +258,20 @@ def add_slide(prs, blank, pg, deck: Path, label: str):
     bg.solid(); bg.fore_color.rgb = rgb(info["bgColor"])[0]
     if info["bgImage"]:
         slide.shapes.add_picture(io.BytesIO(blob(info["bgImage"], deck)), 0, 0, prs.slide_width, prs.slide_height)
-    for r in info["rects"]:
-        add_rect(slide, r)
-    for r in info["rasters"]:
-        png = pg.locator(f'[data-xp="{r["i"]}"]').first.screenshot(animations="disabled")
-        at(slide.shapes.add_picture, r, io.BytesIO(png))
-    for v in info["videos"]:
-        movie = blob(v["src"], deck)
-        at(slide.shapes.add_movie, v, io.BytesIO(movie), poster_frame_image=poster(movie), mime_type="video/mp4")
-    for t in info["tables"]:
-        add_table(slide, t)
-    for t in info["texts"]:
-        add_text(slide, t)
+    items = [(it["z"], kind, it) for kind in ("rects", "rasters", "videos", "tables", "texts") for it in info[kind]]
+    for _, kind, it in sorted(items, key=lambda x: x[0]):  # in the page's paint order, so an overlay covers what is under it
+        if kind == "rects":
+            add_rect(slide, it)
+        elif kind == "rasters":
+            png = pg.locator(f'[data-xp="{it["i"]}"]').first.screenshot(animations="disabled")
+            at(slide.shapes.add_picture, it, io.BytesIO(png))
+        elif kind == "videos":
+            movie = blob(it["src"], deck)
+            at(slide.shapes.add_movie, it, io.BytesIO(movie), poster_frame_image=poster(movie), mime_type="video/mp4")
+        elif kind == "tables":
+            add_table(slide, it)
+        else:
+            add_text(slide, it)
     if info["notes"]:
         slide.notes_slide.notes_text_frame.text = info["notes"]
     print(f"{label} {info['id'] or '-':<22} text {len(info['texts']):3d}  pictures {len(info['rasters']):2d}  "
