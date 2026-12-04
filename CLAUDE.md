@@ -8,11 +8,17 @@ The engine for Finbar's interactive decks (README.md has the layout and API). Th
 - **Public repo, Apache-2.0.** Decks pin it as a git submodule; a change here must keep every deck that pins it
   building. Check a change against the template and against every deck that pins it: frozen screenshots before and
   after must match (README, "A refactor that must not change the slides").
+- **PowerPoint:** a deck that is also needed as a .pptx is still written once, in HTML: convert the build with
+  `python -m animus.export_pptx` (README, "PowerPoint"). Fix the converter, not the .pptx, when it gets a slide wrong.
 - **Checks:** `python3 template/build_deck.py --check`, then the checks in `animus/checks/` with a Python that has
   Playwright + Chromium (one is at `~/.cache/claude-tmp/ci-fix-pypi-venv/bin/python`).
 
 ## Finbar's conventions for slides
 
+- **No conclusions he hasn't made** (Finbar, 2026-12-04): never write a conclusion, claim or takeaway on a slide or in
+  the notes unless Finbar stated it (in his request, his earlier slides or his notes). Present the data and the method;
+  leave the interpretation to him, or ask him through LOOP. An earlier deck put conclusions in his mouth that he had
+  not said and might not agree with.
 - Figure-led slides with little text; explanations go in the speaker notes.
 - Every plot has x and y axis titles; the y title runs along the axis.
 - He drives mode/rank sliders himself: no click steps on slides whose figure is a slider over modes.
