@@ -43,3 +43,31 @@ The engine for Finbar's interactive decks (README.md has the layout and API). Th
   `[data-theme="dark"]`, so D works whatever the laptop's setting.
 - CSS rule order matters when two rules of equal specificity collide: a deck's style.css loads after the base.
 - Figures that time themselves in the browser differ on every load: compare screenshots only with `--frozen`.
+
+## Recording app screencasts for slides
+
+Learnt recording PhLynx and CUFLynx for a talk. Record with `animus.screencast` (README, "Screencasts").
+
+- **One continuous take.** Finbar dislikes cuts and fades: show the step between views (clicking to the plotting
+  view, loading a parameter file) rather than joining clips. Set up what isn't worth showing off camera, before the
+  recording starts, and say so in the speaker notes.
+- **Zoom to the action.** The camera sits on the area being edited (about 2x: `fit_box` is at least 820 CSS px
+  wide), goes to the full view while a dialog opens and after a save so the whole result shows, and goes out and back
+  in between distant areas (`camera` does this). Hold each result for 2 to 4 s.
+- **Sharp zoom needs device pixels.** Playwright's `record_video_dir` records at CSS pixels whatever
+  `device_scale_factor` is (with a 2x record size the page lands small in one corner), so a crop of it blurs. Use a
+  `device_scale_factor=2` context and `Recorder`, which takes Chrome's screencast at device pixels.
+- **A visible, human pace.** Headless Chromium draws no cursor: inject a cursor overlay with `add_init_script`. Move
+  the mouse in steps (`mouse.move(..., steps=25)`), type with a delay (about 110 ms a key), pause 300 to 600 ms
+  around clicks.
+- **Check the numbers before recording.** A coarse output step makes spikes peak at different heights and look
+  jagged: set the output interval and the solver's maximum step fine enough (0.1 to 0.2 ms for action potentials)
+  and look at the plot first. Say which model and parameters ran in the notes; a hand-moved slider is a
+  demonstration, not a fit.
+- **Canvas views (Vue Flow).** The wheel zooms about the cursor and stops at the view's maximum zoom (1.5 in PhLynx);
+  to bring a target to the centre while zooming, anchor each wheel step at `P = (T - k*c) / (1 - k)` (target T, its
+  current centre c, k the step's zoom ratio). Pan by dragging empty canvas, never a node. Past the maximum zoom, crop
+  with the camera instead.
+- **Apps that quit with their last tab** (CUFLynx's `--browser` desktop server) need restarting before each run.
+- **Look at every take** before it goes in a deck: a contact sheet (`ffmpeg -vf "fps=0.5,scale=400:-1,tile=6x6"`)
+  and the last frame. Keep the recording script somewhere durable, beside the take, not in a job's temp folder.

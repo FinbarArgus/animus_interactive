@@ -14,6 +14,7 @@ first talk.
 | `animus/build.py` | `build(...)`: inlines reveal.js 5.1.0 (+ notes plugin), MathJax 3.2.2 (SVG), fonts, styles, the deck's JSON data and scripts into one HTML file; `artifact=True` for a claude.ai page; `check=True` fails on a script syntax error or the deck's own check hook |
 | `animus/core.js` | the runtime: SVG helpers (`el`, `lin`, `logs`, `axes`, `path`, `fmt`, ...), the figure registry `fig()`, click presets, linked equation terms and hover tips, `data-num` numbers from the data, speaker-view sync, `boot()` |
 | `animus/style.css` | base styles: 1280x720 canvas, light/dark tokens, type, layouts, controls, plots, tables, terms and tips |
+| `animus/screencast.py` | screencast videos of a web app: `Recorder` takes Chrome's screencast at device pixels and the camera's marks, `assemble` writes the video with a camera that zooms to the action (see `CLAUDE.md`, "Recording app screencasts") |
 | `animus/export_pptx.py` | a built deck to PowerPoint: editable text boxes, native tables, pictures of figures and equations, embedded videos, speaker notes |
 | `animus/checks/` | headless checks (Playwright + Chromium): `check_deck.py`, `slider_check.py`, `tip_check.py`, `compare_shots.py`, `tile.py` |
 | `template/` | a three-slide example deck (title, an equation + slider figure with tips and presets, a divider) and its `build_deck.py` |
@@ -57,6 +58,18 @@ pixels by under 10/255 between runs of the same build.
 - Numbers from the data: `<span data-num="path.to.value|x"></span>` (`x` adds ×, `s2` two significant figures,
   `i` integer, `pct` percent; `rows[name]` picks the row whose `method` is `name`).
 - D toggles light/dark; S opens the speaker view.
+
+## Screencasts
+
+`animus/screencast.py` records a web app for a slide video, with a camera that zooms to where the action is and
+stays sharp (frames at device pixels). Needs Playwright with Chromium, Pillow and ffmpeg.
+
+    ctx = browser.new_context(viewport={'width': 1600, 'height': 1000}, device_scale_factor=2)
+    pg = ctx.new_page()                  # ... set up off camera
+    rec = Recorder(pg, out); start = time.time(); rec.full()
+    rec.focus_rect(locator_rect)         # before each action: look at it
+    end = time.time(); rec.stop()
+    assemble(out, out + '/clip.mp4', start, end)
 
 ## Licence
 
